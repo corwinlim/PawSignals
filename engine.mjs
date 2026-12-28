@@ -1,53 +1,15 @@
-// Deterministic arcade logic; no provider or AI model is used.
-export const ACTIONS = Object.freeze([
-  {id:'feed', label:'Feed', emoji:'🥣'},
-  {id:'guide', label:'Guide Home', emoji:'🏠'},
-  {id:'rest', label:'Give Rest', emoji:'🛏️'}
-]);
-export const SIGNALS = Object.freeze([
-  {id:'hungry', title:'Hungry Paws', detail:'A pup is sniffing the empty bowl.', answer:'feed', emoji:'🐕'},
-  {id:'lost', title:'Lost Paws', detail:'A small dog circles a street sign.', answer:'guide', emoji:'🐾'},
-  {id:'tired', title:'Sleepy Paws', detail:'A pup yawns and slows down.', answer:'rest', emoji:'🐶'},
-  {id:'empty-bowl', title:'Empty Bowl', detail:'Dinner time, but there is no food.', answer:'feed', emoji:'🐩'},
-  {id:'wrong-turn', title:'Wrong Turn', detail:'A dog cannot find the park gate.', answer:'guide', emoji:'🦮'},
-  {id:'long-walk', title:'Long Walk', detail:'This dog needs a quiet break.', answer:'rest', emoji:'🐕‍🦺'}
-]);
-export function nextSeed(seed){ return ((Math.imul(seed >>> 0, 1664525) + 1013904223) >>> 0); }
-export function nextSignal(seed, previousId = '') {
-  let state=nextSeed(seed);
-  let idx=state%SIGNALS.length;
-  if(SIGNALS[idx].id===previousId){state=nextSeed(state);idx=(idx+1)%SIGNALS.length;}
-  return {seed:state,signal:SIGNALS[idx]};
-}
-export function startGame(seed=123456789){
-  const first=nextSignal(seed);
-  return {seed:first.seed,signal:first.signal,remaining:45,score:0,streak:0,correct:0,attempts:0,status:'playing',last:null};
-}
-export function answer(game,choice){
-  if(game.status!=='playing') return game;
-  if(!ACTIONS.some(a=>a.id===choice)) return game;
-  const correct=choice===game.signal.answer;
-  const next=nextSignal(game.seed,game.signal.id);
-  const streak=correct?game.streak+1:0;
-  const score=Math.max(0,game.score+(correct?10+Math.min(streak,5)*2:-5));
-  return {...game,seed:next.seed,signal:next.signal,remaining:Math.max(0,game.remaining-(correct?0:2)),score,streak,correct:game.correct+(correct?1:0),attempts:game.attempts+1,status:game.remaining-(correct?0:2)<=0?'finished':'playing',last:correct?'Great call! +'+(10+Math.min(streak,5)*2):'Not quite! −5 points, −2 seconds'};
-}
-export function pauseGame(game){
-  if(game.status!=='playing') return game;
-  return {...game,status:'paused',last:'Paused. Press Resume or P to continue.'};
-}
-export function resumeGame(game){
-  if(game.status!=='paused') return game;
-  return {...game,status:'playing',last:'Back in action!'};
-}
-export function tick(game,seconds=1){
-  if(game.status!=='playing')return game;
-  const remaining=Math.max(0,game.remaining-Math.max(0,Math.floor(seconds)));
-  return {...game,remaining,status:remaining===0?'finished':'playing'};
-}
-export function cleanNickname(n){return String(n||'').trim().replace(/[^\p{L}\p{N} _-]/gu,'').slice(0,18)||'Player';}
-export function addScore(board,entry){
-  if(!Array.isArray(board))board=[];
-  return [...board,{name:cleanNickname(entry.name),score:Math.max(0,Math.floor(Number(entry.score)||0)),date:String(entry.date||'').slice(0,10)}]
-    .sort((a,b)=>b.score-a.score).slice(0,10);
-}
+// Deterministic, offline arcade engine for Cloud9 Overclock Arena.
+export const ROUND_SECONDS = 45;
+export const TARGET_TYPES = Object.freeze({ CORE: 'core', BOMB: 'bomb' });
+export function nextSeed(seed){return((Math.imul(seed>>>0,1664525)+1013904223)>>>0)}
+function random(seed,max){const next=nextSeed(seed);return{seed:next,value:next%max}}
+export function target(seed,id,type=TARGET_TYPES.CORE,width=900,height=540){const x=random(seed,Math.max(1,width-120)),y=random(x.seed,Math.max(1,height-170));return{seed:y.seed,target:{id,type,x:x.value+60,y:y.value+70,radius:type===TARGET_TYPES.BOMB?25:22,bornAt:0,hit:false}}}
+export function startGame(seed=123456789){let state=nextSeed(seed),targets=[];for(let i=0;i<3;i++){const made=target(state,i+1);state=made.seed;targets.push(made.target)}return{seed:state,remaining:ROUND_SECONDS,score:0,combo:0,maxCombo:0,energy:0,hits:0,bombs:0,misses:0,inputs:0,status:'playing',targets,last:'Slice the blue cores. Avoid the magenta overloads.'}}
+export function distanceToSegment(point,start,end){const dx=end.x-start.x,dy=end.y-start.y,length=dx*dx+dy*dy;if(length===0)return Math.hypot(point.x-start.x,point.y-start.y);const t=Math.max(0,Math.min(1,((point.x-start.x)*dx+(point.y-start.y)*dy)/length));return Math.hypot(point.x-(start.x+t*dx),point.y-(start.y+t*dy))}
+export function slash(game,start,end){if(game.status!=='playing')return game;const touched=game.targets.filter(t=>!t.hit&&distanceToSegment(t,start,end)<=t.radius+12);if(!touched.length)return{...game,inputs:game.inputs+1};let next={...game,inputs:game.inputs+1,targets:game.targets.map(t=>({...t}) )};for(const hit of touched){const current=next.targets.find(t=>t.id===hit.id);if(!current||current.hit)continue;current.hit=true;if(current.type===TARGET_TYPES.BOMB){next={...next,score:Math.max(0,next.score-20),combo:0,bombs:next.bombs+1,energy:Math.max(0,next.energy-25),last:'OVERLOAD! −20 points'}}else{const combo=next.combo+1;next={...next,score:next.score+10+Math.min(combo,10)*2,combo,maxCombo:Math.max(next.maxCombo,combo),hits:next.hits+1,energy:Math.min(100,next.energy+18),last:`Core sliced! Combo ×${combo}`}}}return next}
+export function overclock(game){if(game.status!=='playing'||game.energy<100)return game;const cleared=game.targets.filter(t=>!t.hit&&t.type===TARGET_TYPES.CORE).length;return{...game,score:game.score+cleared*15,energy:0,combo:game.combo+cleared,maxCombo:Math.max(game.maxCombo,game.combo+cleared),targets:game.targets.map(t=>({...t,hit:true})),last:`OVERCLOCK CLEAR! +${cleared*15}`}}
+export function tick(game,seconds=1){if(game.status!=='playing')return game;const remaining=Math.max(0,game.remaining-Math.max(0,Math.floor(seconds)));return{...game,remaining,status:remaining===0?'finished':'playing'}}
+export function pauseGame(game){return game.status==='playing'?{...game,status:'paused',last:'Paused. Press P or Resume to continue.'}:game}
+export function resumeGame(game){return game.status==='paused'?{...game,status:'playing',last:'Back in the arena!'}:game}
+export function spawnWave(game,now=0,width=900,height=540){let state=game.seed;const count=game.remaining>30?2:game.remaining>15?3:4;const nextTargets=game.targets.filter(t=>!t.hit&&now-t.bornAt<2300);for(let i=nextTargets.length;i<count;i++){const bomb=state%5===0&&game.remaining<35,made=target(state,now+i+1,bomb?TARGET_TYPES.BOMB:TARGET_TYPES.CORE,width,height);state=made.seed;nextTargets.push({...made.target,bornAt:now})}return{...game,seed:state,targets:nextTargets}}
+export function metrics(game){const decisions=game.hits+game.bombs+game.misses;return{precision:decisions?Math.round(game.hits/decisions*100):0,apm:Math.round(game.inputs/(Math.max(1,ROUND_SECONDS-game.remaining)/60)),rating:game.score>=700?'S':game.score>=450?'A':game.score>=250?'B':'C'}}

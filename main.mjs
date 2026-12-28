@@ -1,41 +1,13 @@
-import {startGame,answer,tick,pauseGame,resumeGame,addScore,ACTIONS} from './engine.mjs';
-const $=id=>document.getElementById(id);const storageKey='coai-signal-sprint-leaderboard-v1';
-let game=null,timer=null,lastTick=0,partialSeconds=0;
-const clock=()=>performance.now();
-function loadBoard(){try{return JSON.parse(localStorage.getItem(storageKey))||[]}catch{return []}}
-function showBoard(){const board=loadBoard(),el=$('leaderboard');el.replaceChildren();if(board.length===0){const li=document.createElement('li');li.textContent='No scores yet';el.append(li);return;}board.forEach((entry,i)=>{const li=document.createElement('li'),name=document.createElement('span'),score=document.createElement('b');name.textContent=`${i+1}. ${entry.name}`;score.textContent=String(entry.score);li.append(name,score);el.append(li);});}
-function render(){if(!game)return;$('timer').textContent=game.remaining+'s';$('score').textContent=String(game.score);$('streak').textContent=String(game.streak);$('timeBar').style.width=(game.remaining/45*100)+'%';$('emoji').textContent=game.signal.emoji;$('signalTitle').textContent=game.signal.title;$('signalDetail').textContent=game.signal.detail;$('feedback').textContent=game.status==='paused'?'Paused. Press Resume or P to continue.':game.last||'Choose the best care response!';$('pause').disabled=game.status==='finished';$('pause').textContent=game.status==='paused'?'▶ Resume (P)':'⏸ Pause (P)';document.querySelectorAll('[data-answer]').forEach(b=>b.disabled=game.status!=='playing');if(game.status==='finished')finish();}
-function finish(){clearInterval(timer);timer=null;$('gameOver').hidden=false;$('finalScore').textContent=String(game.score);$('accuracy').textContent=`${game.correct} right answers from ${game.attempts} attempts`;$('nickname').focus();}
-function heartbeat(){
-  if(!game||game.status!=='playing')return;
-  const now=clock();
-  const elapsed=Math.max(0,now-lastTick)/1000;
-  lastTick=now;
-  partialSeconds+=elapsed;
-  const whole=Math.floor(partialSeconds);
-  if(whole){partialSeconds-=whole;game=tick(game,whole);render();}
-}
-function start(){
-  clearInterval(timer);
-  $('gameOver').hidden=true;
-  game=startGame((Date.now() ^ Math.floor(Math.random()*0xffffffff))>>>0);
-  lastTick=clock();partialSeconds=0;
-  $('start').textContent='↻ Restart Game';
-  render();timer=setInterval(heartbeat,200);
-}
-function togglePause(){
-  if(!game||game.status==='finished')return;
-  if(game.status==='playing'){heartbeat();if(game.status!=='playing')return;game=pauseGame(game);}
-  else{game=resumeGame(game);lastTick=clock();}
-  render();
-}
-
-function choose(id){if(!game||game.status!=='playing')return;heartbeat();if(game.status!=='playing')return;game=answer(game,id);render()}
-$('start').addEventListener('click',start);$('pause').addEventListener('click',togglePause);document.querySelectorAll('[data-answer]').forEach(b=>b.addEventListener('click',()=>choose(b.dataset.answer)));
-document.addEventListener('keydown',e=>{if(e.target instanceof HTMLInputElement)return;if(e.repeat)return;if(e.key.toLowerCase()==='p'){togglePause();return;}const i=Number(e.key)-1;if(i>=0&&i<ACTIONS.length)choose(ACTIONS[i].id)});
-$('saveScore').addEventListener('click',()=>{const board=addScore(loadBoard(),{name:$('nickname').value,score:game?.score,date:new Date().toISOString().slice(0,10)});try{localStorage.setItem(storageKey,JSON.stringify(board))}catch{}showBoard();start()});
-$('clear').addEventListener('click',()=>{if(confirm('Delete local leaderboard scores?')){localStorage.removeItem(storageKey);showBoard()}});
-showBoard();
-
-// Avoid silent time loss when the browser tab loses focus.
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&game?.status==='playing'){heartbeat();if(game?.status==='playing'){game=pauseGame(game);render();}}});
+import {startGame,slash,overclock,tick,pauseGame,resumeGame,spawnWave,metrics} from './engine.mjs';
+const $=id=>document.getElementById(id);const storageKey='cloud9-overclock-leaderboard-v1';let game=null,timer=null,last=0,partial=0,drag=null;
+const canvas=document.createElement('canvas');canvas.id='arena';canvas.width=900;canvas.height=540;canvas.setAttribute('aria-label','Overclock Arena playfield');canvas.style.cssText='width:100%;height:auto;display:block;border-radius:20px;background:#071326;touch-action:none;cursor:crosshair';$('emoji').replaceWith(canvas);document.querySelector('.clue').style.display='none';document.querySelector('.buttons').style.display='none';$('feedback').textContent='Press Start Game to enter the arena.';$('start').textContent='▶ Start Arena';
+document.title='Cloud9 Overclock Arena';document.querySelector('h1').innerHTML='Cloud9 <span style="color:#75e8cb">Overclock Arena</span>';document.querySelector('.subtitle').textContent='A 45-second esports reaction challenge for the Cloud9 event booth. Slice energy cores, avoid overloads, and chase the top score.';document.querySelector('.pill').textContent='Build 02 · Event Mini Game';document.querySelector('.side .instructions').innerHTML='You have <strong>45 seconds</strong>. Drag through blue energy cores to score and build combo. Avoid magenta overload bombs. When energy reaches 100%, double-click or press Space for an Overclock Clear.';document.querySelectorAll('.side .instructions')[1].innerHTML='Mouse, touch and trackpad supported. Press <span class="kbd">P</span> to pause. Switching tabs pauses automatically. No login, no network, no tracking.';document.querySelector('.stat:nth-child(3) small').textContent='COMBO';
+function loadBoard(){try{return JSON.parse(localStorage.getItem(storageKey))||[]}catch{return[]}}function showBoard(){const el=$('leaderboard'),board=loadBoard();el.replaceChildren();if(!board.length){const li=document.createElement('li');li.textContent='No scores yet';el.append(li);return}board.forEach((e,i)=>{const li=document.createElement('li'),n=document.createElement('span'),s=document.createElement('b');n.textContent=`${i+1}. ${e.name}`;s.textContent=e.score;li.append(n,s);el.append(li)})}
+function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height}}
+function draw(){const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);const g=c.createLinearGradient(0,0,900,540);g.addColorStop(0,'#081b35');g.addColorStop(1,'#16204d');c.fillStyle=g;c.fillRect(0,0,900,540);c.strokeStyle='#1d4c72';for(let x=0;x<900;x+=45){c.beginPath();c.moveTo(x,0);c.lineTo(x,540);c.stroke()}for(let y=0;y<540;y+=45){c.beginPath();c.moveTo(0,y);c.lineTo(900,y);c.stroke()}if(!game){c.fillStyle='#8de9d0';c.font='bold 28px system-ui';c.textAlign='center';c.fillText('CLOUD9 OVERCLOCK ARENA',450,250);c.font='16px system-ui';c.fillStyle='#b8cbe3';c.fillText('Drag through blue cores · avoid overload bombs · fill the energy bar',450,285);return}game.targets.filter(t=>!t.hit).forEach(t=>{c.beginPath();c.arc(t.x,t.y,t.radius+8,0,Math.PI*2);c.fillStyle=t.type==='bomb'?'#e83d8b':'#2de0d0';c.globalAlpha=.18;c.fill();c.globalAlpha=1;c.beginPath();c.arc(t.x,t.y,t.radius,0,Math.PI*2);c.fillStyle=t.type==='bomb'?'#d92d76':'#42e6d0';c.fill();c.strokeStyle=t.type==='bomb'?'#ffb1d1':'#d4fff8';c.lineWidth=3;c.stroke();c.fillStyle='#061329';c.font='bold 16px system-ui';c.textAlign='center';c.fillText(t.type==='bomb'?'!':'+',t.x,t.y+6)});if(drag){c.strokeStyle='#f8f4a8';c.lineWidth=5;c.beginPath();c.moveTo(drag.x,drag.y);c.lineTo(drag.to.x,drag.to.y);c.stroke()}c.fillStyle='#9fb7d8';c.font='14px system-ui';c.textAlign='left';c.fillText(`ENERGY ${game.energy}%`,20,28);c.fillStyle='#263c5d';c.fillRect(20,38,220,8);c.fillStyle='#f8da63';c.fillRect(20,38,220*game.energy/100,8)}
+function render(){if(!game)return;$('timer').textContent=game.remaining+'s';$('score').textContent=game.score;$('streak').textContent=game.combo;$('timeBar').style.width=game.remaining/45*100+'%';$('feedback').textContent=game.status==='paused'?game.last:game.last||'Slice the cores!';$('pause').disabled=game.status==='finished';$('pause').textContent=game.status==='paused'?'▶ Resume (P)':'⏸ Pause (P)';draw();if(game.status==='finished')finish()}
+function finish(){clearInterval(timer);timer=null;const m=metrics(game);$('gameOver').hidden=false;$('finalScore').textContent=game.score;$('accuracy').textContent=`${m.rating} rating · ${m.precision}% precision · ${m.apm} APM · max combo ${game.maxCombo}`;$('nickname').focus()}
+function heartbeat(){if(!game||game.status!=='playing')return;const now=performance.now(),elapsed=Math.max(0,now-last)/1000;last=now;partial+=elapsed;const whole=Math.floor(partial);if(whole){partial-=whole;game=tick(game,whole);game=spawnWave(game,now,canvas.width,canvas.height);render()}}
+function start(){clearInterval(timer);$('gameOver').hidden=true;game=startGame((Date.now()^Math.floor(Math.random()*0xffffffff))>>>0);last=performance.now();partial=0;render();timer=setInterval(heartbeat,200)}
+function toggle(){if(!game||game.status==='finished')return;if(game.status==='playing'){heartbeat();game=pauseGame(game)}else{game=resumeGame(game);last=performance.now()}render()}
+canvas.addEventListener('pointerdown',e=>{if(!game||game.status!=='playing')return;drag=point(e);canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag||!game||game.status!=='playing')return;const to=point(e);game=slash(game,drag,to);drag={...to,to};render()});canvas.addEventListener('pointerup',e=>{drag=null;canvas.releasePointerCapture?.(e.pointerId);render()});canvas.addEventListener('dblclick',()=>{game=overclock(game);render()});$('start').addEventListener('click',start);$('pause').addEventListener('click',toggle);document.addEventListener('keydown',e=>{if(e.repeat)return;if(e.key.toLowerCase()==='p')toggle();if(e.key===' '){e.preventDefault();game=overclock(game);render()}});$('saveScore').addEventListener('click',()=>{const board=[...loadBoard(),{name:String($('nickname').value||'Player').replace(/[^\p{L}\p{N} _-]/gu,'').slice(0,18)||'Player',score:game?.score||0}].sort((a,b)=>b.score-a.score).slice(0,10);localStorage.setItem(storageKey,JSON.stringify(board));showBoard();start()});$('clear').addEventListener('click',()=>{if(confirm('Delete local leaderboard scores?')){localStorage.removeItem(storageKey);showBoard()}});document.addEventListener('visibilitychange',()=>{if(document.hidden&&game?.status==='playing'){heartbeat();game=pauseGame(game);render()}});showBoard();draw();

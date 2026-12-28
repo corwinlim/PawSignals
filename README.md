@@ -1,17 +1,17 @@
-# PawSignals · Signal Sprint — Build 01
+# Cloud9 Overclock Arena — Build 02
 
-Original, offline, 45-second pet-clue arcade prototype, derived from local Build 00. **Not submitted to Cloud9 or Starfield.**
+Original, offline, 45-second esports booth reaction challenge for Cloud9 Category 3. **Not submitted to Cloud9.**
 
 ## Play
 
-Run `node serve.cjs` from this folder in Windows PowerShell, then open http://localhost:8000. The included server serves `.mjs` as JavaScript so browser module loading works consistently. A static host such as GitHub Pages also works. Click Start Game. Use keys 1,2,3 or tap Feed/Guide Home/Give Rest. P or Pause pauses; changing tabs pauses automatically. The leaderboard is local browser storage only.
+Run `node serve.cjs` from this folder in Windows PowerShell, then open http://localhost:8000. Drag through blue cores, avoid magenta overload bombs, and press Space or double-click for Overclock Clear when energy reaches 100%. P pauses; changing tabs pauses automatically. The leaderboard is local browser storage only.
 
-## Changes from Build 00
+## Changes from Build 01
 
-- Explicit pause/resume, keyboard P, and automatic pause on tab hide.
-- Wall-clock monotonic countdown reconciles long timer delays instead of assuming `setInterval` always runs on time.
-- Accessible visible pause controls and dialog labeling.
-- Additional pure-logic unit tests for pause safety.
+- Drag-segment collision that catches fast pointer movement.
+- Blue energy cores, magenta overload bombs, combo scoring and energy meter.
+- Overclock Clear power move and S/A/B/C result metrics.
+- Responsive canvas playfield with touch, mouse and trackpad input.
 
 ## Test
 
@@ -23,7 +23,7 @@ For a quick local server smoke check, verify that `http://localhost:8000/main.mj
 
 ## Event-specific gaps
 
-**Cloud9 / JetBrains:** need an actual JetBrains IDE development record, published public repository, hosted playable demo, real browser/mobile checks, a video and Devpost confirmation. Do not claim this standalone artifact proves JetBrains usage.
+**Cloud9 / JetBrains:** this Build 02 still needs an actual JetBrains IDE development record, hosted playable demo, video and Devpost confirmation. Do not claim this artifact alone proves JetBrains usage.
 
 **Starfield AI Game:** this is **deterministic gameplay only**, no AI or LLM provider is integrated. It cannot meet an AI-game requirement yet. Create a materially distinct, original AI-driven game and verify organizer reuse rules and live model calls.
 
